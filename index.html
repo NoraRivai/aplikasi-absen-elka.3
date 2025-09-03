@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dasbor Absensi SMKN 2 Solok</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="text/javascript" src="https://unpkg.com/@zxing/library@latest/umd/index.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+    <style>
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        #video-scanner { width: 100%; height: 100%; object-fit: cover; }
+        @keyframes fadeInOut { 0%, 100% { opacity: 0; } 10%, 90% { opacity: 1; } }
+        .toast-notification { animation: fadeInOut 4s ease-in-out forwards; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #1f2937; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 3px; }
+        .modal.hidden, .view.hidden { display: none; }
+        .modal-content, .view { animation: fadeIn 0.5s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.98); } to { opacity: 1; transform: scale(1); } }
+        .loader-logo { animation: pulse-glow 2.5s infinite ease-in-out; }
+        @keyframes pulse-glow {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(45, 212, 191, 0)); }
+            50% { transform: scale(1.05); filter: drop-shadow(0 0 15px rgba(45, 212, 191, 0.6)); }
+        }
+        .toggle-label { transition: background-color 0.2s ease-in-out; }
+        .dot { transition: transform 0.2s ease-in-out; }
+        .toggle-checkbox:checked ~ .toggle-label { background-color: #10B981; }
+        .toggle-checkbox:checked ~ .toggle-label .dot { transform: translateX(100%); }
+    </style>
+</head>
+<body class="bg-gray-900 text-white flex flex-col items-center justify-center min-h-screen p-2 sm:p-4">
+
+    <!-- Kontainer Utama Aplikasi -->
+    <div id="app-container" class="w-full max-w-lg mx-auto">
+    
+        <!-- Tampilan Loading Awal yang Diperbarui -->
+        <div id="loading-view" class="view flex flex-col items-center justify-center text-center p-10 min-h-screen bg-gradient-to-br from-gray-900 to-gray-800">
+            <div class="loader-logo mb-6">
+                <svg class="w-24 h-24 text-teal-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 4.5A.75.75 0 014.5 3.75h4.5a.75.75 0 01.75.75v4.5a.75.75 0 01-.75.75h-4.5a.75.75 0 01-.75-.75v-4.5zM3.75 15A.75.75 0 014.5 14.25h4.5a.75.75 0 01.75.75v4.5a.75.75 0 01-.75.75h-4.5a.75.75 0 01-.75-.75v-4.5zM15 3.75a.75.75 0 00-.75.75v4.5a.75.75 0 00.75.75h4.5a.75.75 0 00.75-.75v-4.5a.75.75 0 00-.75-.75h-4.5z" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M14.25 15.75L16.5 18l3.75-3.75" />
+                </svg>
+            </div>
+            <h1 class="text-2xl font-bold text-white mb-2">Aplikasi Absensi Digital</h1>
+            <p class="text-lg text-gray-400">SMK Negeri 2 Solok</p>
+            <p class="text-sm text-gray-500 mt-12 animate-pulse">Memuat data...</p>
+        </div>
+
+        <!-- Tampilan Login/Registrasi -->
+        <div id="auth-view" class="view hidden bg-gray-800 rounded-2xl shadow-2xl p-6 space-y-4">
+             <div id="firebase-config-warning" class="hidden bg-red-800/50 border border-red-600 text-red-300 text-xs text-center p-3 rounded-lg">
+                <strong>Peringatan:</strong> Konfigurasi Firebase tidak ditemukan. Aplikasi tidak akan berfungsi dengan benar.
+            </div>
+            <h1 class="text-xl font-bold text-center">Selamat Datang</h1>
+            <p class="text-sm text-gray-400 text-center">Silakan login atau buat akun untuk melanjutkan.</p>
+            <div class="space-y-3">
+                <input type="email" id="auth-email" placeholder="Alamat Email" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:ring-teal-500 focus:border-teal-500">
+                <input type="password" id="auth-password" placeholder="Password" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:ring-teal-500 focus:border-teal-500">
+            </div>
+             <div class="text-right">
+                <button id="forgot-password-button" class="text-xs text-teal-400 hover:text-teal-300 transition font-medium">Lupa Password?</button>
+            </div>
+            <p id="auth-error" class="text-red-400 text-sm text-center hidden"></p>
+            <div class="flex gap-3">
+                <button id="login-button" class="w-full bg-teal-500 hover:bg-teal-600 font-bold py-3 rounded-lg transition">Login</button>
+                <button id="register-button" class="w-full bg-gray-600 hover:bg-gray-700 font-bold py-3 rounded-lg transition">Daftar</button>
+            </div>
+        </div>
+        
+        <!-- Tampilan Reset Password -->
+        <div id="reset-password-view" class="view hidden bg-gray-800 rounded-2xl shadow-2xl p-6 space-y-4">
+            <h1 class="text-xl font-bold text-center">Reset Password</h1>
+            <p class="text-sm text-gray-400 text-center">Masukkan email Anda untuk menerima link reset password.</p>
+            <div class="space-y-3">
+                <input type="email" id="reset-email" placeholder="Alamat Email Terdaftar" class="w-full bg-gray-700 border border-gray-600 rounded-lg p-3 focus:ring-teal-500 focus:border-teal-500">
+            </div>
+            <p id="reset-message" class="text-sm text-center hidden"></p>
+            <div class="flex flex-col gap-3">
+                <button id="send-reset-button" class="w-full bg-teal-500 hover:bg-teal-600 font-bold py-3 rounded-lg transition">Kirim Link</button>
+                <button id="back-to-login-button" class="w-full bg-gray-600 hover:bg-gray-700 font-bold py-3 rounded-lg transition">Kembali ke Login</button>
+            </div>
+        </div>
+        
+        <!-- Tampilan Aplikasi Utama -->
+        <div id="main-app-view" class="view hidden w-full max-w-lg mx-auto bg-gray-800 rounded-2xl shadow-2xl overflow-hidden">
+            <header class="bg-gray-700 p-4 border-b border-gray-600">
+                <div class="flex justify-between items-center mb-2">
+                    <div>
+                        <h1 class="text-xl font-bold tracking-wide">Dasbor Absensi</h1>
+                        <p class="text-xs text-gray-400" id="user-email-display">user@example.com</p>
+                    </div>
+                    <button id="logout-button" class="bg-red-500 hover:bg-red-600 text-white font-semibold py-2 px-3 rounded-lg text-xs transition">Logout</button>
+                </div>
+                <div class="text-xs text-teal-300 font-mono text-center" id="datetime-container">
+                    <span id="date-display"></span> | <span id="time-display"></span>
+                </div>
+            </header>
+            <main class="p-4 md:p-6 space-y-4">
+                <!-- Konten aplikasi lainnya (dasbor, scanner, dll.) -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                    <div class="bg-gradient-to-br from-sky-500 to-sky-600 p-3 rounded-lg shadow-md"><p class="text-2xl font-extrabold" id="stat-total">0</p><p class="text-xs font-semibold">Total Siswa</p></div>
+                    <div class="bg-gradient-to-br from-green-500 to-green-600 p-3 rounded-lg shadow-md"><p class="text-2xl font-extrabold" id="stat-hadir">0</p><p class="text-xs font-semibold">Hadir</p></div>
+                    <div class="bg-gradient-to-br from-yellow-500 to-yellow-600 p-3 rounded-lg shadow-md"><p class="text-2xl font-extrabold" id="stat-terlambat">0</p><p class="text-xs font-semibold">Terlambat</p></div>
+                    <div class="bg-gradient-to-br from-purple-500 to-purple-600 p-3 rounded-lg shadow-md"><p class="text-2xl font-extrabold" id="stat-pulang">0</p><p class="text-xs font-semibold">Pulang</p></div>
+                </div>
+                <div class="bg-gray-900/50 p-3 rounded-lg">
+                    <div class="flex justify-around items-center">
+                        <div class="text-center"><label for="waktu-masuk" class="text-sm font-medium text-gray-300">Jam Masuk</label><input type="time" id="waktu-masuk" value="07:00" class="bg-gray-700 border border-gray-600 text-white text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2 mt-1"></div>
+                        <div class="text-center"><label for="waktu-pulang" class="text-sm font-medium text-gray-300">Jam Pulang</label><input type="time" id="waktu-pulang" value="16:00" class="bg-gray-700 border border-gray-600 text-white text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2 mt-1"></div>
+                    </div>
+                </div>
+                <div id="scanner-container" class="relative w-full aspect-video sm:aspect-square bg-gray-900 rounded-xl overflow-hidden border-2 border-dashed border-gray-600">
+                    <video id="video-scanner" playsinline></video>
+                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none"><div class="w-2/3 h-1/2 border-4 border-teal-400 rounded-lg shadow-lg" style="box-shadow: 0 0 0 9999px rgba(0,0,0,0.5);"></div></div>
+                    <p id="instruction-text" class="absolute bottom-4 left-1/2 -translate-x-1/2 text-center text-sm bg-black bg-opacity-50 px-3 py-1 rounded-full">Tekan 'Mulai Scan' untuk absensi</p>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="scan-button" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 shadow-lg flex items-center justify-center space-x-2"><span>MULAI SCAN</span></button>
+                    <button id="open-manual-attendance-modal-button" class="w-full bg-slate-500 hover:bg-slate-600 text-white font-bold py-3 px-4 rounded-lg transition-all duration-300 shadow-lg flex items-center justify-center space-x-2"><span>ABSEN MANUAL</span></button>
+                </div>
+                <div class="mt-2"><h3 class="font-semibold mb-2 text-gray-300">Rekap Kehadiran (<span id="attendance-count">0</span>)</h3><div id="attendance-list" class="max-h-52 overflow-y-auto bg-gray-900/50 rounded-lg p-2 space-y-2 custom-scrollbar"><p id="empty-list-msg" class="text-gray-500 text-center p-4">Belum ada siswa yang absen.</p></div></div>
+                <div class="grid grid-cols-6 gap-2 text-sm pt-2">
+                    <button id="open-import-modal-button" title="Impor Siswa" class="bg-indigo-500/80 hover:bg-indigo-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zM6.293 6.707a1 1 0 010-1.414l3-3a1 1 0 011.414 0l3 3a1 1 0 01-1.414 1.414L11 5.414V13a1 1 0 11-2 0V5.414L7.707 6.707a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg></button>
+                    <button id="open-student-list-modal-button" title="Data Siswa" class="bg-purple-500/80 hover:bg-purple-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path d="M9 6a3 3 0 11-6 0 3 3 0 016 0zM17 6a3 3 0 11-6 0 3 3 0 016 0zM12.93 17c.046-.327.07-.66.07-1a6.97 6.97 0 00-1.5-4.33A5 5 0 0119 16v1h-6.07zM6 11a5 5 0 015 5v1H1v-1a5 5 0 015-5z" /></svg></button>
+                    <button id="open-settings-modal-button" title="Pengaturan Notifikasi" class="bg-gray-500/80 hover:bg-gray-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M11.49 3.17c-.38-1.56-2.6-1.56-2.98 0a1.532 1.532 0 01-2.286.948c-1.372-.836-2.942.734-2.106 2.106.54.886.061 2.042-.947 2.287-1.561.379-1.561 2.6 0 2.978a1.532 1.532 0 01.947 2.287c-.836 1.372.734 2.942 2.106 2.106a1.532 1.532 0 012.287.947c.379 1.561 2.6 1.561 2.978 0a1.533 1.533 0 012.287-.947c1.372.836 2.942-.734 2.106-2.106a1.533 1.533 0 01-.947-2.287c1.561-.379 1.561-2.6 0-2.978a1.532 1.532 0 01-.947-2.287c.836-1.372-.734-2.942-2.106-2.106a1.532 1.532 0 01-2.287-.947zM10 13a3 3 0 100-6 3 3 0 000 6z" clip-rule="evenodd" /></svg></button>
+                    <button id="switch-camera-button" title="Ganti Kamera" class="bg-blue-500/80 hover:bg-blue-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h5M20 20v-5h-5M4 20h5v-5M20 4h-5v5" /></svg></button>
+                    <button id="reset-button" title="Reset Absensi Hari Ini" class="bg-red-500/80 hover:bg-red-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg></button>
+                    <button id="export-button" title="Ekspor CSV" class="bg-green-500/80 hover:bg-green-600 text-white font-semibold py-2 px-2 rounded-lg transition shadow-md flex items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" /></svg></button>
+                    <div id="https-warning" class="hidden col-span-7 bg-red-600 text-white text-center p-2 text-xs rounded-lg mt-2">
+                        <strong>Peringatan:</strong> Fitur kamera hanya berfungsi via koneksi aman (HTTPS).
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+    
+    <!-- Semua Modal -->
+    <div id="import-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4"><h2 class="text-lg font-bold text-center">Impor Data Siswa</h2><p class="text-sm text-gray-400 text-center">Unggah file (.xlsx, .csv) dengan kolom: <code class="bg-gray-900 px-1 rounded">NIS</code>, <code class="bg-gray-900 px-1 rounded">Nama Lengkap</code>, <code class="bg-gray-900 px-1 rounded">Kelas</code>, dan <code class="bg-gray-900 px-1 rounded">Nomor WA Ortu</code>.</p><div><button id="download-template-button" class="w-full text-sm bg-green-600 hover:bg-green-700 text-white font-semibold py-2 px-4 rounded-lg transition shadow-md mb-2">Unduh Template (.csv)</button><input type="file" id="file-input" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-teal-500 file:text-white hover:file:bg-teal-600" accept=".xlsx, .csv"></div><div class="flex gap-3 pt-2"><button id="close-import-modal-button" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg transition">Tutup</button><button id="import-button" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg transition">Proses Impor</button></div></div></div>
+    <div id="settings-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4"><h2 class="text-lg font-bold text-center">Pengaturan</h2><div class="space-y-4"><label for="whatsapp-toggle" class="flex items-center justify-between cursor-pointer p-3 bg-gray-900/50 rounded-lg"><span class="text-sm font-medium text-gray-300">Kirim Notifikasi WA ke Ortu</span><div class="relative"><input type="checkbox" id="whatsapp-toggle" class="sr-only toggle-checkbox"><div class="toggle-label block bg-gray-600 w-10 h-6 rounded-full"><div class="dot absolute left-1 top-1 bg-white w-4 h-4 rounded-full"></div></div></div></label></div><div class="flex gap-3 pt-2"><button id="close-settings-modal-button" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg transition">Tutup</button></div></div></div>
+    <div id="student-list-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-md p-6 flex flex-col"><h2 class="text-lg font-bold text-center mb-4">Data Siswa Terdaftar</h2><input type="text" id="student-search-input" class="mb-4 bg-gray-700 border border-gray-600 text-white text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5" placeholder="Cari berdasarkan nama atau NIS..."><div id="registered-student-list" class="flex-grow overflow-y-auto space-y-2 pr-2 custom-scrollbar" style="max-height: 60vh;"></div><div class="flex gap-3 pt-4 mt-2 border-t border-gray-700"><button id="close-student-list-modal-button" class="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-2 px-4 rounded-lg transition">Tutup</button><button id="open-add-student-modal-button" class="w-full bg-teal-500 hover:bg-teal-600 text-white font-bold py-2 px-4 rounded-lg transition">Tambah Baru</button></div></div></div>
+    <div id="add-edit-student-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4"><h2 id="student-modal-title" class="text-lg font-bold text-center"></h2><form id="student-form" class="space-y-3" onsubmit="return false;"><div><label for="student-nis" class="text-sm font-medium text-gray-300">NIS</label><input type="number" id="student-nis" class="mt-1 bg-gray-700 border border-gray-600 text-white text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5 disabled:bg-gray-600" required></div><div><label for="student-name" class="text-sm font-medium text-gray-300">Nama Lengkap</label><input type="text" id="student-name" class="mt-1 bg-gray-700 border border-gray-600 text-white text-sm rounded-lg" required></div><div><label for="student-class" class="text-sm font-medium text-gray-300">Kelas</label><input type="text" id="student-class" class="mt-1 bg-gray-700 border border-gray-600 text-white text-sm rounded-lg" required></div><div><label for="student-parent-wa" class="text-sm font-medium text-gray-300">Nomor WA Ortu</label><input type="number" id="student-parent-wa" class="mt-1 bg-gray-700 border border-gray-600 text-white text-sm rounded-lg" placeholder="628..." required></div></form><div class="flex gap-3 pt-2"><button id="cancel-student-form-button" class="w-full bg-gray-600 hover:bg-gray-700 font-bold py-2 px-4 rounded-lg transition">Batal</button><button id="save-student-button" class="w-full bg-teal-500 hover:bg-teal-600 font-bold py-2 px-4 rounded-lg transition">Simpan</button></div></div></div>
+    <div id="confirm-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4"><h2 class="text-lg font-bold text-center">Konfirmasi</h2><p id="confirm-modal-text" class="text-sm text-gray-300 text-center"></p><div class="flex gap-3 pt-4"><button id="confirm-modal-cancel" class="w-full bg-gray-600 hover:bg-gray-700 font-bold py-2 px-4 rounded-lg transition">Tidak</button><button id="confirm-modal-ok" class="w-full bg-red-600 hover:bg-red-700 font-bold py-2 px-4 rounded-lg transition">Ya</button></div></div></div>
+    <div id="manual-attendance-modal" class="modal fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 z-50 hidden"><div class="modal-content bg-gray-800 rounded-2xl shadow-xl w-full max-w-sm p-6 space-y-4"><h2 class="text-lg font-bold text-center">Absensi Manual</h2><select id="manual-student-select" class="bg-gray-700 border border-gray-600 text-white text-sm rounded-lg w-full p-2.5"><option value="">-- Pilih Siswa --</option></select><div class="flex gap-3 pt-4"><button id="manual-attendance-cancel" class="w-full bg-gray-600 hover:bg-gray-700 font-bold py-2 px-4 rounded-lg transition">Tutup</button><button id="manual-attendance-submit" class="w-full bg-teal-500 hover:bg-teal-600 font-bold py-2 px-4 rounded-lg transition">Proses</button></div></div></div>
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-lg text-white font-semibold hidden z-50"></div>
+
+    <script type="module">
+        // Import fungsi-fungsi yang diperlukan dari Firebase SDK
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, setPersistence, browserLocalPersistence, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, onSnapshot, writeBatch, deleteDoc, updateDoc, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- KONFIGURASI FIREBASE ---
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_AUTH_DOMAIN",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_STORAGE_BUCKET",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Inisialisasi Firebase
+        let app, auth, db;
+        try {
+            app = initializeApp(firebaseConfig);
+            auth = getAuth(app);
+            db = getFirestore(app);
+            setPersistence(auth, browserLocalPersistence); // Menyimpan sesi login
+        } catch (error) {
+            console.error("Firebase initialization failed:", error);
+        }
+
+        const getById = id => document.getElementById(id);
+        const DOM = {
+            loadingView: getById('loading-view'), authView: getById('auth-view'), mainAppView: getById('main-app-view'), resetPasswordView: getById('reset-password-view'),
+            configWarning: getById('firebase-config-warning'),
+            auth: { email: getById('auth-email'), pass: getById('auth-password'), loginBtn: getById('login-button'), regBtn: getById('register-button'), error: getById('auth-error'), forgotPassBtn: getById('forgot-password-button') },
+            resetPass: { email: getById('reset-email'), sendBtn: getById('send-reset-button'), backBtn: getById('back-to-login-button'), message: getById('reset-message') },
+            app: { userEmail: getById('user-email-display'), logoutBtn: getById('logout-button'), httpsWarning: getById('https-warning'),
+                video: getById('video-scanner'), scanButton: getById('scan-button'), switchCamButton: getById('switch-camera-button'), resetButton: getById('reset-button'), exportButton: getById('export-button'), attendanceList: getById('attendance-list'), attCount: getById('attendance-count'), instructionText: getById('instruction-text'), toast: getById('toast'), dateDisplay: getById('date-display'), timeDisplay: getById('time-display'), statTotal: getById('stat-total'), statHadir: getById('stat-hadir'), statTerlambat: getById('stat-terlambat'), statPulang: getById('stat-pulang'), waktuMasuk: getById('waktu-masuk'), waktuPulang: getById('waktu-pulang'), emptyListMsg: getById('empty-list-msg')
+            },
+            modals: {
+                import: { self: getById('import-modal'), openBtn: getById('open-import-modal-button'), closeBtn: getById('close-import-modal-button'), downloadBtn: getById('download-template-button'), fileInput: getById('file-input'), importBtn: getById('import-button') },
+                settings: { self: getById('settings-modal'), openBtn: getById('open-settings-modal-button'), closeBtn: getById('close-settings-modal-button'), whatsappToggle: getById('whatsapp-toggle') },
+                studentList: { self: getById('student-list-modal'), openBtn: getById('open-student-list-modal-button'), closeBtn: getById('close-student-list-modal-button'), list: getById('registered-student-list'), searchInput: getById('student-search-input'), openAddBtn: getById('open-add-student-modal-button') },
+                addEditStudent: { self: getById('add-edit-student-modal'), title: getById('student-modal-title'), form: getById('student-form'), nis: getById('student-nis'), name: getById('student-name'), class: getById('student-class'), parentWa: getById('student-parent-wa'), saveBtn: getById('save-student-button'), cancelBtn: getById('cancel-student-form-button') },
+                confirm: { self: getById('confirm-modal'), text: getById('confirm-modal-text'), okBtn: getById('confirm-modal-ok'), cancelBtn: getById('confirm-modal-cancel') },
+                manualAttendance: { self: getById('manual-attendance-modal'), openBtn: getById('open-manual-attendance-modal-button'), select: getById('manual-student-select'), submitBtn: getById('manual-attendance-submit'), cancelBtn: getById('manual-attendance-cancel') }
+            }
+        };
+
+        let studentDatabase = {};
+        let attendanceData = new Map();
+        let isScanning = false, currentFacingMode = 'environment', currentEditingNis = null, userId = null;
+        let unsubscribeStudents, unsubscribeAttendance, unsubscribeSettings;
+        const codeReader = new ZXing.BrowserMultiFormatReader();
+
+        // --- Fungsi Utilitas & Penanganan Error ---
+        const showToast = (message, isError = false) => { DOM.app.toast.textContent = message; DOM.app.toast.className = `fixed bottom-5 left-1/2 -translate-x-1/2 px-6 py-3 rounded-lg shadow-lg text-white font-semibold toast-notification z-50 ${isError ? 'bg-red-500' : 'bg-green-500'}`; DOM.app.toast.style.display = 'block'; setTimeout(() => DOM.app.toast.style.display = 'none', 3800); };
+        const playBeep = () => { try { const ctx = new (window.AudioContext || window.webkitAudioContext)(); const osc = ctx.createOscillator(); osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime); const gainNode = ctx.createGain(); gainNode.gain.setValueAtTime(0.1, ctx.currentTime); gainNode.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.1); osc.connect(gainNode); gainNode.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.1); } catch (e) { console.error("AudioContext error", e); } };
+        const updateDateTime = () => { const now = new Date(); DOM.app.dateDisplay.textContent = now.toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }); DOM.app.timeDisplay.textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+        const getTodayDateString = () => new Date().toISOString().slice(0, 10);
+        
+        const translateAuthError = (error) => {
+            console.error("Firebase Auth Error:", error.code, error.message);
+            switch (error.code) {
+                case 'auth/wrong-password': return 'Password yang Anda masukkan salah.';
+                case 'auth/user-not-found': return 'Akun dengan email ini tidak ditemukan.';
+                case 'auth/email-already-in-use': return 'Email ini sudah digunakan oleh akun lain.';
+                case 'auth/weak-password': return 'Password terlalu lemah. Gunakan minimal 6 karakter.';
+                case 'auth/invalid-email': return 'Format email yang Anda masukkan tidak valid.';
+                case 'auth/network-request-failed': return 'Gagal terhubung ke server. Periksa koneksi internet Anda.';
+                case 'auth/too-many-requests': return 'Terlalu banyak percobaan. Silakan coba lagi nanti.';
+                default: return 'Terjadi kesalahan. Silakan coba lagi.';
+            }
+        };
+
+        const switchView = (viewToShow) => {
+            [DOM.loadingView, DOM.authView, DOM.mainAppView, DOM.resetPasswordView].forEach(view => view.classList.add('hidden'));
+            if (viewToShow) viewToShow.classList.remove('hidden');
+        };
+
+        const setupRealtimeListeners = (uid) => {
+            try {
+                if (unsubscribeStudents) unsubscribeStudents();
+                if (unsubscribeAttendance) unsubscribeAttendance();
+                if (unsubscribeSettings) unsubscribeSettings();
+                const studentsRef = collection(db, 'users', uid, 'students');
+                unsubscribeStudents = onSnapshot(studentsRef, (snapshot) => { const newDb = {}; snapshot.forEach(doc => { newDb[doc.id] = doc.data(); }); studentDatabase = newDb; updateDashboard(); renderRegisteredStudentList(DOM.modals.studentList.searchInput.value); });
+                const attendanceRef = collection(db, 'users', uid, 'attendance', getTodayDateString(), 'records');
+                unsubscribeAttendance = onSnapshot(attendanceRef, (snapshot) => { const newAttendance = new Map(); snapshot.forEach(doc => { newAttendance.set(doc.id, doc.data()); }); attendanceData = newAttendance; renderAttendanceList(); updateDashboard(); });
+                const settingsRef = doc(db, 'users', uid, 'settings', 'appSettings');
+                unsubscribeSettings = onSnapshot(settingsRef, (doc) => { const settings = doc.data() || {}; DOM.modals.settings.whatsappToggle.checked = settings.isWhatsappEnabled || false; });
+            } catch (error) {
+                console.error("Error setting up listeners:", error);
+                showToast("Gagal memuat data real-time.", true);
+            }
+        };
+
+        const cleanupListeners = () => {
+            if (unsubscribeStudents) unsubscribeStudents();
+            if (unsubscribeAttendance) unsubscribeAttendance();
+            if (unsubscribeSettings) unsubscribeSettings();
+            studentDatabase = {};
+            attendanceData.clear();
+            renderAttendanceList();
+            updateDashboard();
+        };
+        
+        const handleAuth = (isLogin) => { 
+            const email = DOM.auth.email.value.trim();
+            const password = DOM.auth.pass.value.trim();
+            DOM.auth.error.classList.add('hidden');
+            
+            if (!email || !password) {
+                DOM.auth.error.textContent = 'Email dan password tidak boleh kosong.';
+                DOM.auth.error.classList.remove('hidden');
+                return;
+            }
+
+            const loginBtn = DOM.auth.loginBtn;
+            const regBtn = DOM.auth.regBtn;
+            const originalLoginText = loginBtn.innerHTML;
+            const originalRegText = regBtn.innerHTML;
+
+            loginBtn.disabled = true;
+            regBtn.disabled = true;
+            const loadingSpinner = `<svg class="animate-spin h-5 w-5 mx-auto" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+            
+            if (isLogin) {
+                loginBtn.innerHTML = loadingSpinner;
+            } else {
+                regBtn.innerHTML = loadingSpinner;
+            }
+
+            const action = isLogin ? signInWithEmailAndPassword(auth, email, password) : createUserWithEmailAndPassword(auth, email, password); 
+            
+            action.catch(error => { 
+                DOM.auth.error.textContent = translateAuthError(error); 
+                DOM.auth.error.classList.remove('hidden'); 
+            }).finally(() => {
+                loginBtn.disabled = false;
+                regBtn.disabled = false;
+                loginBtn.innerHTML = originalLoginText;
+                regBtn.innerHTML = originalRegText;
+            }); 
+        };
+        const handleLogout = () => { signOut(auth); };
+        const handlePasswordReset = () => {
+            const email = DOM.resetPass.email.value;
+            const messageEl = DOM.resetPass.message;
+            if (!email) { messageEl.textContent = 'Harap masukkan alamat email Anda.'; messageEl.className = 'text-sm text-center text-red-400'; messageEl.classList.remove('hidden'); return; }
+            sendPasswordResetEmail(auth, email)
+                .then(() => { messageEl.textContent = 'Link reset password telah dikirim. Silakan periksa email Anda.'; messageEl.className = 'text-sm text-center text-green-400'; messageEl.classList.remove('hidden'); })
+                .catch((error) => { messageEl.textContent = translateAuthError(error); messageEl.className = 'text-sm text-center text-red-400'; messageEl.classList.remove('hidden'); });
+        };
+        
+        // --- Notifikasi WhatsApp ---
+        const sendWhatsAppNotification = (nis, studentData) => {
+            const isWhatsappEnabled = DOM.modals.settings.whatsappToggle.checked;
+            if (!isWhatsappEnabled || !studentData.parent_wa) {
+                if (isWhatsappEnabled) console.log(`Notifikasi untuk ${studentData.name} tidak terkirim: Nomor WA Ortu tidak ada.`);
+                return;
+            }
+            const targetNumber = studentData.parent_wa.replace(/[^0-9]/g, '');
+            const today = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+            let message = `🔔 *Info Absensi SMKN 2 Solok* 🔔\n\n`;
+            message += `*Nama:* ${studentData.name}\n`;
+            message += `*NIS:* ${nis}\n`;
+            message += `*Kelas:* ${studentData.class}\n\n`;
+            if (studentData.status === "Pulang") { message += `✅ *Status: PULANG*\n*Waktu Pulang:* ${studentData.timeOut}\n`; } 
+            else { message += `➡️ *Status: MASUK (${studentData.status})*\n*Waktu Masuk:* ${studentData.timeIn}\n`; }
+            message += `*Tanggal:* ${today}`;
+            const url = `https://wa.me/${targetNumber}?text=${encodeURIComponent(message)}`;
+            window.open(url, '_blank');
+        };
+        
+        const startScan = async () => { try { const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: currentFacingMode } }); DOM.app.video.srcObject = stream; await DOM.app.video.play(); isScanning = true; DOM.app.instructionText.textContent = "Arahkan kamera ke QR Code..."; DOM.app.scanButton.innerHTML = `<span>HENTIKAN SCAN</span>`; DOM.app.scanButton.classList.replace('bg-teal-500', 'bg-yellow-500'); codeReader.decodeFromVideoDevice(undefined, 'video-scanner', (result, err) => { if (result) processAttendance(result.getText()); if (err && !(err instanceof ZXing.NotFoundException)) console.error(err); }); } catch (error) { console.error("Kesalahan akses kamera:", error); showToast("Kamera gagal diakses. Pastikan izin diberikan & halaman via HTTPS.", true); stopScan(); }};
+        const stopScan = () => { codeReader.reset(); if (DOM.app.video.srcObject) { DOM.app.video.srcObject.getTracks().forEach(track => track.stop()); DOM.app.video.srcObject = null; } isScanning = false; DOM.app.instructionText.textContent = "Tekan 'Mulai Scan' untuk absensi"; DOM.app.scanButton.innerHTML = `<span>MULAI SCAN</span>`; DOM.app.scanButton.classList.replace('bg-yellow-500', 'bg-teal-500'); };
+        const processAttendance = async (nis, isManual = false) => {
+            if (!isManual && !isScanning) return;
+            const trimmedNis = nis.trim();
+            const studentInfo = studentDatabase[trimmedNis];
+            if (!studentInfo) { showToast(`NIS tidak ditemukan: "${trimmedNis}"`, true); return; }
+            if(!isManual) playBeep();
+            if(!isManual) stopScan();
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const jamMasuk = DOM.app.waktuMasuk.value;
+            const existingEntry = attendanceData.get(trimmedNis);
+            let updatedEntry, toastMessage;
+            if (!existingEntry) {
+                const isLate = now.toTimeString().slice(0, 5) > jamMasuk;
+                const status = isLate ? "Terlambat" : "Hadir";
+                updatedEntry = { ...studentInfo, timeIn: timeString, timeOut: null, status: status };
+                toastMessage = `${status}: ${studentInfo.name}`;
+            } else if (existingEntry && !existingEntry.timeOut) {
+                updatedEntry = { ...existingEntry, timeOut: timeString, status: "Pulang" };
+                toastMessage = `Pulang: ${studentInfo.name}`;
+            } else {
+                showToast(`${studentInfo.name} sudah absen lengkap.`, true);
+                if(!isManual) setTimeout(startScan, 2000);
+                return;
+            }
+            const attendanceRef = doc(db, 'users', userId, 'attendance', getTodayDateString(), 'records', trimmedNis);
+            try {
+                await setDoc(attendanceRef, updatedEntry, { merge: true });
+                showToast(toastMessage);
+                sendWhatsAppNotification(trimmedNis, updatedEntry);
+            } catch (error) {
+                console.error("Gagal menyimpan absensi:", error);
+                showToast("Gagal menyimpan absensi.", true);
+            }
+            if(!isManual) setTimeout(startScan, 2000);
+        };
+        const renderAttendanceList = () => { DOM.app.attendanceList.innerHTML = ''; if (attendanceData.size === 0) { DOM.app.emptyListMsg.style.display = 'block'; return; } DOM.app.emptyListMsg.style.display = 'none'; const sortedData = Array.from(attendanceData.values()).reverse(); sortedData.forEach(data => { const statusColors = { "Hadir": "bg-green-500", "Terlambat": "bg-yellow-500", "Pulang": "bg-purple-500" }; const item = document.createElement('div'); item.className = 'bg-gray-700 p-3 rounded-lg flex items-center justify-between shadow'; item.innerHTML = `<div class="flex items-center space-x-3"><span class="w-3 h-3 rounded-full ${statusColors[data.status]}"></span><div><p class="font-semibold text-white">${data.name}</p><p class="text-xs text-gray-400">${data.class}</p></div></div><div class="text-right"><p class="text-sm font-mono text-gray-200">IN: ${data.timeIn}</p><p class="text-sm font-mono text-gray-400">OUT: ${data.timeOut || '--:--'}</p></div>`; DOM.app.attendanceList.appendChild(item); }); };
+        const updateDashboard = () => { const totalSiswa = Object.keys(studentDatabase).length; let hadirCount = 0, terlambatCount = 0, pulangCount = 0; attendanceData.forEach(data => { if (data.status === "Hadir") hadirCount++; if (data.status === "Terlambat") terlambatCount++; if (data.status === "Pulang") pulangCount++; }); const totalHadir = hadirCount + terlambatCount + pulangCount; DOM.app.statTotal.textContent = totalSiswa; DOM.app.statHadir.textContent = totalHadir; DOM.app.statTerlambat.textContent = terlambatCount; DOM.app.statPulang.textContent = pulangCount; DOM.app.attCount.textContent = totalHadir; };
+        const saveStudent = async () => { const nis = DOM.modals.addEditStudent.nis.value.trim(); const name = DOM.modals.addEditStudent.name.value.trim(); const sClass = DOM.modals.addEditStudent.class.value.trim(); const wa = DOM.modals.addEditStudent.parentWa.value.trim(); if (!nis || !name || !sClass || !wa) { showToast("Semua kolom wajib diisi.", true); return; } if (!currentEditingNis && studentDatabase[nis]) { showToast(`NIS ${nis} sudah terdaftar.`, true); return; } const studentData = { name, class: sClass, parent_wa: wa }; const studentRef = doc(db, 'users', userId, 'students', nis); try { await setDoc(studentRef, studentData); showToast(`Data ${name} berhasil disimpan.`); DOM.modals.addEditStudent.self.classList.add('hidden'); } catch (e) { showToast("Gagal menyimpan data siswa.", true); console.error(e); }};
+        const deleteStudent = (nis) => { showConfirmModal(`Anda yakin ingin menghapus ${studentDatabase[nis].name}?`, async () => { await deleteDoc(doc(db, 'users', userId, 'students', nis)); showToast("Siswa telah dihapus."); }); };
+        const handleImport = async () => { const file = DOM.modals.import.fileInput.files[0]; if (!file) { showToast("Pilih file untuk diimpor.", true); return; } const reader = new FileReader(); reader.onload = async (e) => { try { const data = new Uint8Array(e.target.result); const workbook = XLSX.read(data, { type: 'array' }); const sheet = workbook.Sheets[workbook.SheetNames[0]]; const json = XLSX.utils.sheet_to_json(sheet); const newDb = {}; json.forEach(row => { const nis = row.NIS || row.nis; const name = row['Nama Lengkap'] || row.nama; const sClass = row.Kelas || row.kelas; const wa = row['Nomor WA Ortu'] || row['nomor wa ortu']; if (nis && name && sClass && wa) newDb[String(nis).trim()] = { name: String(name).trim(), class: String(sClass).trim(), parent_wa: String(wa).replace(/[^0-9]/g, '') }; }); if (Object.keys(newDb).length === 0) { showToast("Tidak ada data valid.", true); return; } const batch = writeBatch(db); Object.entries(newDb).forEach(([nis, data]) => { batch.set(doc(db, 'users', userId, 'students', nis), data); }); await batch.commit(); showToast(`${Object.keys(newDb).length} data siswa berhasil diimpor!`); DOM.modals.import.self.classList.add('hidden'); } catch (error) { showToast("Gagal memproses file.", true); console.error("Import error:", error); } }; reader.readAsArrayBuffer(file); };
+        const renderRegisteredStudentList = (searchTerm = '') => { const listContainer = DOM.modals.studentList.list; listContainer.innerHTML = ''; const term = searchTerm.toLowerCase(); const filtered = Object.entries(studentDatabase).filter(([nis, s]) => s.name.toLowerCase().includes(term) || nis.includes(term)); if (filtered.length === 0) { listContainer.innerHTML = `<p class="text-gray-500 text-center p-4">Tidak ada data siswa.</p>`; return; } filtered.sort(([, a], [, b]) => a.name.localeCompare(b.name)).forEach(([nis, student]) => { const item = document.createElement('div'); item.className = 'bg-gray-700 p-3 rounded-lg flex items-center justify-between'; item.innerHTML = `<div><p class="font-semibold text-white">${student.name} <span class="text-xs font-mono text-gray-400">(${nis})</span></p><p class="text-xs text-gray-300">${student.class} | WA: ${student.parent_wa || 'N/A'}</p></div><div class="flex gap-2"><button data-nis="${nis}" class="edit-student-btn flex-shrink-0 bg-blue-500/80 hover:bg-blue-600 p-2 rounded-full transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path d="M17.414 2.586a2 2 0 00-2.828 0L7 10.172V13h2.828l7.586-7.586a2 2 0 000-2.828z" /><path fill-rule="evenodd" d="M2 6a2 2 0 012-2h4a1 1 0 010 2H4v10h10v-4a1 1 0 112 0v4a2 2 0 01-2 2H4a2 2 0 01-2-2V6z" clip-rule="evenodd" /></svg></button><button data-nis="${nis}" class="delete-student-btn flex-shrink-0 bg-red-500/80 hover:bg-red-600 p-2 rounded-full transition"><svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 012 0v6a1 1 0 11-2 0V8z" clip-rule="evenodd" /></svg></button></div>`; listContainer.appendChild(item); }); };
+        const showConfirmModal = (message, onConfirm) => { DOM.modals.confirm.text.textContent = message; DOM.modals.confirm.self.classList.remove('hidden'); const okHandler = () => { onConfirm(); cancelHandler(); }; const cancelHandler = () => { DOM.modals.confirm.self.classList.add('hidden'); DOM.modals.confirm.okBtn.removeEventListener('click', okHandler); DOM.modals.confirm.cancelBtn.removeEventListener('click', cancelHandler); }; DOM.modals.confirm.okBtn.addEventListener('click', okHandler, { once: true }); DOM.modals.confirm.cancelBtn.addEventListener('click', cancelHandler, { once: true }); };
+        const openStudentForm = (nis = null) => { DOM.modals.addEditStudent.form.reset(); currentEditingNis = nis; if (nis) { const s = studentDatabase[nis]; DOM.modals.addEditStudent.title.textContent = "Edit Data Siswa"; DOM.modals.addEditStudent.nis.value = nis; DOM.modals.addEditStudent.nis.disabled = true; DOM.modals.addEditStudent.name.value = s.name; DOM.modals.addEditStudent.class.value = s.class; DOM.modals.addEditStudent.parentWa.value = s.parent_wa; } else { DOM.modals.addEditStudent.title.textContent = "Tambah Siswa Baru"; DOM.modals.addEditStudent.nis.disabled = false; } DOM.modals.addEditStudent.self.classList.remove('hidden'); };
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            if (firebaseConfig.apiKey === "YOUR_API_KEY" || !app) {
+                DOM.configWarning.classList.remove('hidden');
+                switchView(DOM.authView);
+                return;
+            }
+
+            updateDateTime(); setInterval(updateDateTime, 1000);
+            if (window.location.protocol !== "https:") DOM.app.httpsWarning.classList.remove('hidden');
+            
+            onAuthStateChanged(auth, user => { 
+                if (user) { userId = user.uid; DOM.app.userEmail.textContent = user.email; setupRealtimeListeners(userId); switchView(DOM.mainAppView); } 
+                else { userId = null; cleanupListeners(); switchView(DOM.authView); }
+            });
+            
+            // Event Listeners Otentikasi
+            DOM.auth.loginBtn.addEventListener('click', () => handleAuth(true));
+            DOM.auth.regBtn.addEventListener('click', () => handleAuth(false));
+            DOM.app.logoutBtn.addEventListener('click', handleLogout);
+            DOM.auth.forgotPassBtn.addEventListener('click', () => switchView(DOM.resetPasswordView));
+            DOM.resetPass.sendBtn.addEventListener('click', handlePasswordReset);
+            DOM.resetPass.backBtn.addEventListener('click', () => switchView(DOM.authView));
+
+            // Event Listener Aplikasi Utama
+            DOM.app.scanButton.addEventListener('click', () => isScanning ? stopScan() : startScan());
+            DOM.app.resetButton.addEventListener('click', () => {
+                showConfirmModal('Anda yakin ingin mereset semua data absensi hari ini?', async () => {
+                    if (!userId) return;
+                    try {
+                        const attendanceRef = collection(db, 'users', userId, 'attendance', getTodayDateString(), 'records');
+                        const snapshot = await getDocs(attendanceRef);
+                        if (snapshot.empty) {
+                            showToast("Daftar hadir sudah kosong.", true);
+                            return;
+                        }
+                        const batch = writeBatch(db);
+                        snapshot.docs.forEach(doc => batch.delete(doc.ref));
+                        await batch.commit();
+                        showToast("Daftar hadir hari ini telah direset.");
+                    } catch (error) {
+                        console.error("Gagal mereset absensi:", error);
+                        showToast("Gagal mereset absensi.", true);
+                    }
+                });
+            });
+            
+            DOM.modals.settings.whatsappToggle.addEventListener('change', async (e) => {
+                if (!userId) return;
+                const isEnabled = e.target.checked;
+                const settingsRef = doc(db, 'users', userId, 'settings', 'appSettings');
+                try {
+                    await setDoc(settingsRef, { isWhatsappEnabled: isEnabled }, { merge: true });
+                    showToast('Pengaturan notifikasi diperbarui!');
+                } catch (error) {
+                    console.error("Gagal menyimpan pengaturan: ", error);
+                    showToast('Gagal menyimpan pengaturan.', true);
+                    e.target.checked = !isEnabled;
+                }
+            });
+
+            // Event listeners untuk semua modal dan tombol lainnya
+            Object.values(DOM.modals).forEach(modal => {
+                if (modal.openBtn) modal.openBtn.addEventListener('click', () => modal.self.classList.remove('hidden'));
+                if (modal.closeBtn) modal.closeBtn.addEventListener('click', () => modal.self.classList.add('hidden'));
+                if (modal.cancelBtn) modal.cancelBtn.addEventListener('click', () => modal.self.classList.add('hidden'));
+            });
+            DOM.modals.import.downloadBtn.addEventListener('click', () => { const content="NIS,Nama Lengkap,Kelas,Nomor WA Ortu\n12345,Budi Doremi,XII TE 1,628123456789"; const blob = new Blob([content],{type:'text/csv;charset=utf-8;'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'template_siswa.csv'; a.click(); URL.revokeObjectURL(url); });
+            DOM.modals.import.importBtn.addEventListener('click', handleImport);
+            DOM.modals.studentList.openAddBtn.addEventListener('click', () => openStudentForm());
+            DOM.modals.addEditStudent.saveBtn.addEventListener('click', saveStudent);
+            DOM.modals.studentList.searchInput.addEventListener('input', (e) => renderRegisteredStudentList(e.target.value));
+            DOM.modals.studentList.list.addEventListener('click', (e) => { const editBtn = e.target.closest('.edit-student-btn'); const deleteBtn = e.target.closest('.delete-student-btn'); if (editBtn) openStudentForm(editBtn.dataset.nis); if (deleteBtn) deleteStudent(deleteBtn.dataset.nis); });
+            DOM.modals.manualAttendance.openBtn.addEventListener('click', () => { const select = DOM.modals.manualAttendance.select; select.innerHTML = '<option value="">-- Pilih Siswa --</option>'; Object.entries(studentDatabase).sort(([,a],[,b])=>a.name.localeCompare(b.name)).forEach(([nis, s]) => select.add(new Option(`${s.name} (${nis})`, nis))); DOM.modals.manualAttendance.self.classList.remove('hidden'); });
+            DOM.modals.manualAttendance.submitBtn.addEventListener('click', () => { const selectedNis = DOM.modals.manualAttendance.select.value; if (selectedNis) { processAttendance(selectedNis, true); DOM.modals.manualAttendance.self.classList.add('hidden'); } else { showToast("Pilih siswa terlebih dahulu.", true); }});
+        });
+    </script>
+</body>
+</html>
